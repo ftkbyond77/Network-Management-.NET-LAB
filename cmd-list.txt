@@ -1,0 +1,26 @@
+
+# Create Console Application ___name_____
+1. dotnet new console -n NetworkManagement
+
+NetworkManagement/
+│
+├── obj/
+│   └── (Generated build files)
+│
+├── Program.cs
+│
+├── NetworkManagement.csproj
+│
+└── .gitignore
+
+
+  -Program.cs:                  Main Entry Point
+  -NetworkManagement.csproj:    Project Configuration
+  -obj/:                        Generated build files
+  -bin/:                        Compiled output หลัง Build
+  -.gitignore
+
+
+
+# Run System
+2. dotnet run
