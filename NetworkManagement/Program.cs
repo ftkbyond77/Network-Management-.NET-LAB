@@ -1,106 +1,37 @@
-﻿Console.WriteLine("Hello, World!");
+﻿using NetworkManagement;
 
-Console.WriteLine("================================");
-Console.WriteLine("Network Management Application");
-Console.WriteLine("================================");
-
-string systemName = "Network Monitor";
-string version = "1.0.0";
-
-Console.WriteLine($"System  : {systemName}");
-Console.WriteLine($"Version : {version}");
-Console.WriteLine($"Status : Running");
-
-Console.WriteLine("================================");
-
-Console.WriteLine("Initializing Network Monitoring....");
-
-Console.WriteLine("System Ready!");
-
-
-// ====================================
+// ========================================
 // NETWORK MANAGEMENT SYSTEM
-// Traffic Monitor v1.0
-// ====================================
+// ========================================
 
+Console.WriteLine("========== NETWORK TRAFFIC MONITOR ==========");
 
-Console.WriteLine("========== TRAFFIC MONITOR ==========\n");
+// Simulated Data
 
-// 1. Simulated Network Data
-string[] sourceIPs =
-{
-    "192.168.1.10",
-    "192.168.1.15",
-    "192.168.1.20",
-    "192.168.1.30"
-};
+double upload = 120.5;
+double download = 850.8;
 
-string[] protocols =
-{
-    "TCP",
-    "UDP",
-    "TCP",
-    "UDP"
-};
+int packetCount = 100;
 
-int[] ports =
-{
-    443,
-    53,
-    80,
-    443
-};
+// Process Data
+double total = TrafficCalculator.CalculateTotal(
+    upload,
+    download
+);
 
-double[] packetSizesKB =
-{
-    120,
-    12,
-    250,
-    80
-};
+double average = TrafficCalculator.CalculateAverage(
+    total,
+    packetCount
+);
 
+string trafficLevel = TrafficCalculator.GetTrafficLevel(total);
 
-// 2. Initialize Statistics
-int tcpCount = 0;
-int udpCount = 0;
+// Display Results
+Console.WriteLine($"Upload Traffic   : {upload} MB");
+Console.WriteLine($"Download Traffic : {download} MB");
+Console.WriteLine($"Total Traffic    : {total} MB");
+Console.WriteLine($"Average Traffic  : {average} MB");
+Console.WriteLine($"Traffic Level    : {trafficLevel}");
 
-double totalTraffic = 0;
+Console.WriteLine("========== END OF MONITOR ==========");
 
-// 3. Process Network Packets
-for (int i = 0; i < sourceIPs.Length; i++)
-{
-    string protocol = protocols[i];
-
-    // Classify Protocol
-    if (protocol == "TCP")
-    {
-        tcpCount++;
-    }
-    else if (protocol == "UDP")
-    {
-        udpCount++;
-    }
-
-    // Calculate Traffic
-
-    totalTraffic += packetSizesKB[i];
-
-    // Display Packet Information
-
-    Console.WriteLine(
-        $"[{i + 1}] {protocol, -4} " +
-        $"{sourceIPs[i],-15} " +
-        $"{ports[i],-5} " +
-        $"{packetSizesKB[i]} KB"
-    );
-}
-
-// 4. Display Summary
-Console.WriteLine("\n========== SUMMARY ==========");
-
-Console.WriteLine($"Total Packets : {sourceIPs.Length}");
-Console.WriteLine($"TCP Packets   : {tcpCount}");
-Console.WriteLine($"UDP Packets  : {udpCount}");
-Console.WriteLine($"Total Traffic : {totalTraffic} KB");
-
-Console.WriteLine("================================");

@@ -68,3 +68,71 @@ foreach (string pt in protocols_sam)
     Console.WriteLine(pt);
 }
 
+
+// ---------------------------------------
+// Methods, Functions & Code Organization
+
+void StartNetworkMonitor()
+{
+    Console.WriteLine("Starting Network Monitor...");
+    Console.WriteLine("Initializing Network...");
+    Console.WriteLine("System Ready !");
+}
+
+// Call Method
+StartNetworkMonitor();
+
+
+// Parameters & Arguments
+void DisplayDevice(string deviceName, string ipAddress)
+{
+    Console.WriteLine($"Device  : {deviceName}");
+    Console.WriteLine($"IP Addr : {ipAddress}");
+}
+
+// Call Method with Arguments
+DisplayDevice("PC-01", "192.168.1.10");
+DisplayDevice("Server-01", "192.168.1.100");
+
+
+
+// Return Values
+double CalculateTotalTraffic(double upload, double download)
+{
+    double total = upload + download;
+    return total;
+}
+
+// Call Method and Store Return Value
+double result = CalculateTotalTraffic(120.5, 850.8);
+
+Console.WriteLine($"Total Traffic : {result} MB");
+
+
+// Method Overloading
+// double CalculateTraffic(double upload, double download)
+// {
+//     return upload + download;
+// }
+
+// double CalculateTraffic(double upload, double download, double backup)
+// {
+//     return upload + download + backup;
+// }
+
+// Console.WriteLine(CalculateTraffic(100, 200));
+// Console.WriteLine(CalculateTraffic(100, 200, 50));
+
+
+// Vatiable Scope
+void CalculateTraffic()
+{
+    double upload = 100;
+    double download = 200;
+
+    double total = upload + download;
+
+    Console.WriteLine(total);
+}
+
+CalculateTraffic();
