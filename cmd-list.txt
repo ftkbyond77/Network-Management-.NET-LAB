@@ -24,3 +24,10 @@ NetworkManagement/
 
 # Run System
 2. dotnet run
+
+# Run Only Selected files
+3. dotnet run --file Program.cs
+
+# Dotnew Create New Class (.cs format)
+4. dotnet new class -n TrafficControl.cs
+
