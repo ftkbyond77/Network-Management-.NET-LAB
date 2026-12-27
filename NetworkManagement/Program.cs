@@ -1,15 +1,12 @@
-﻿#:include Models/*.cs
+﻿// #:include Models/*.cs
 
+using NetworkManagement.Interfaces;
 using NetworkManagement.Models;
+using NetworkManagement.Services;
 
-// ========================================
-// NETWORK MANAGEMENT SYSTEM
-// ========================================
-
-Console.WriteLine("========== NETWORK ANALYTICS v2 ==========\n");
+Console.WriteLine("========== NETWORK ANALYTICS v3 ==========\n");
 
 // 1. Create Packets
-
 var packets = new List<NetworkPacket>
 {
     new TcpPacket("192.168.1.10", 120, 50000, 443, "SYN"),
@@ -25,85 +22,20 @@ var packets = new List<NetworkPacket>
 };
 
 
-// 2. General Statistics
+// 2. Create Analyzer
+IPacketAnalyzer analyzer = new PacketAnalyzer();
 
-int totalPackets = packets.Count;
 
-double totalTraffic = packets.Sum(p => p.SizeKB);
+// 3. Analyze Traffic
+double totalTraffic = analyzer.CalculateTotalTraffic(packets);
 
-double averagePacket = packets.Average(p => p.SizeKB);
+double averagePacket = analyzer.CalculateAveragePacketSize(packets);
 
-int uniqueIPs = packets
-    .Select(p => p.SourceIP)
-    .Distinct()
-    .Count();
+int uniqueIPs = analyzer.CountUniqueIPs(packets);
 
-Console.WriteLine($"Total Packets   : {totalPackets}");
+
+// 4. Display Results
+Console.WriteLine($"Total Packets   : {packets.Count}");
 Console.WriteLine($"Unique IPs      : {uniqueIPs}");
 Console.WriteLine($"Total Traffic   : {totalTraffic} KB");
 Console.WriteLine($"Average Packet  : {averagePacket:F2} KB");
-
-
-// 3. Protocol Analytics
-Console.WriteLine("\n========== PROTOCOL ANALYTICS ==========");
-
-var protocolStats = packets
-    .GroupBy(p => p.Protocol)
-    .Select(g => new
-    {
-        Protocol = g.Key,
-        Count = g.Count(),
-        TotalKB = g.Sum(p => p.SizeKB)
-    })
-    .OrderByDescending(x => x.Count);
-
-foreach (var item in protocolStats)
-{
-    Console.WriteLine(
-        $"{item.Protocol,-6}: {item.Count} Packets | {item.TotalKB} KB"
-    );
-}
-
-
-// 4. IP Analytics
-Console.WriteLine("\n========== IP ANALYTICS ==========");
-
-var ipStats = packets
-    .GroupBy(p => p.SourceIP)
-    .Select(g => new
-    {
-        IP = g.Key,
-        PacketCount = g.Count(),
-        TotalKB = g.Sum(p => p.SizeKB)
-    })
-    .OrderByDescending(x => x.TotalKB);
-
-foreach (var item in ipStats)
-{
-    Console.WriteLine(
-        $"{item.IP,-16}: {item.TotalKB} KB ({item.PacketCount} Packets)"
-    );
-}
-
-// 5. Packet Details (Polymorphism)
-Console.WriteLine("\n========== PACKET DETAILS ==========");
-
-foreach (var packet in packets)
-{
-    Console.WriteLine(packet.GetPacketInfo());
-}
-
-
-// 6. High Traffic Detection
-Console.WriteLine("\n========== HIGH TRAFFIC ==========");
-
-var highTraffic = packets
-    .Where(p => p.SizeKB > 200)
-    .OrderByDescending(p => p.SizeKB);
-
-foreach (var packet in highTraffic)
-{
-    Console.WriteLine(
-        $"{packet.Protocol} | {packet.SourceIP} | {packet.SizeKB} KB"
-    );
-}
