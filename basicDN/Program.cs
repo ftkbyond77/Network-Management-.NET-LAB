@@ -136,3 +136,156 @@ void CalculateTraffic()
 }
 
 CalculateTraffic();
+
+
+// Collections & LINQ in C#
+
+// Lesson 3: Collections
+// 1. List -- Dynamic Collection
+List<string> protocols = new List<string>();
+
+protocols.Add("TCP");
+protocols.Add("UDP");
+protocols.Add("ICMP");
+
+protocols.Add("TCP");
+
+foreach (string pt in protocols)
+{
+    Console.WriteLine(pt);
+}
+
+
+List<int> packetSizes = new List<int>();
+
+packetSizes.Add(120);
+packetSizes.Add(250);
+packetSizes.Add(80);
+
+Console.WriteLine(packetSizes.Count);
+
+packetSizes.Remove(250);
+
+Console.WriteLine(packetSizes.Count);
+
+
+// 2. Dictionary -- Key-Value Collection
+Dictionary<string, double> trafficByIP = new Dictionary<string, double>();
+
+trafficByIP.Add("192.168.1.10", 850);
+trafficByIP.Add("192.168.1.20", 620);
+trafficByIP.Add("192.168.1.30", 410);
+
+Console.WriteLine(trafficByIP["192.168.1.10"]);
+
+foreach (var item in trafficByIP)
+{
+    Console.WriteLine($"{item.Key} : {item.Value} MB");
+}
+
+
+// 3. HashSet -- Unique Values
+HashSet<string> uniqueIPs = new HashSet<string>();
+
+uniqueIPs.Add("192.168.1.10");
+uniqueIPs.Add("192.168.1.20");
+uniqueIPs.Add("192.168.1.10");
+uniqueIPs.Add("192.168.1.30");
+
+Console.WriteLine($"Unique IPs: {uniqueIPs.Count}");
+
+
+// Lesson 4: L0INQ & Data Analytics
+// LINQ --> Language Integrated Query (Feel like SQL in Python)
+
+// Traditional
+List<int> traffic = new List<int>
+{
+    100, 250, 50, 800, 120, 450, 900
+};
+
+
+foreach (int value in traffic)
+{
+    if (value > 200)
+    {
+        Console.WriteLine(value);
+    }
+}
+
+// LINQ
+// Where
+var hTraffic = traffic
+    .Where(x => x > 200);
+
+Console.WriteLine("Where Condition Example");
+
+foreach (var value in hTraffic)
+{
+    Console.WriteLine(value);
+}
+
+// SELECT - Transform Data
+List<int> packets = new List<int>
+{
+    100, 200, 300
+};
+
+var sPacket = packets.Select(x => x * 2);
+
+Console.WriteLine("Select Transform Data Example");
+
+foreach (var item in sPacket)
+{
+    Console.WriteLine(item);
+}
+
+
+// OrderBy - Sort Data
+List<int> trafficOrder = new List<int>
+{
+    500, 100, 900, 300, 200
+};
+
+var rTrafficOrder = traffic.OrderByDescending(x => x);
+
+Console.WriteLine("OrderBy Condition (DESC) Example");
+
+foreach (var item in rTrafficOrder)
+{
+    Console.WriteLine(item);
+}
+
+
+// GroupBy -- Group Data
+List<string> protocolsGroup = new List<string>
+{
+    "TCP",
+    "UDP",
+    "TCP",
+    "ICMP",
+    "UDP",
+    "TCP"
+};
+
+var rProtocolsGroup = protocolsGroup.GroupBy(x => x);
+
+Console.WriteLine("GroupBy Condition Example");
+
+foreach (var group in rProtocolsGroup)
+{
+    Console.WriteLine($"{group.Key}: {group.Count()}");
+}
+
+
+// Aggregation
+List<double> aggTraffic = new List<double>
+{
+    120, 250, 80, 300, 150
+};
+
+Console.WriteLine($"Total: {aggTraffic.Sum()} KB");
+Console.WriteLine($"Average: {aggTraffic.Average()} KB");
+Console.WriteLine($"Maximum: {aggTraffic.Max()} KB");
+Console.WriteLine($"Minimum: {aggTraffic.Min()} KB");
+Console.WriteLine($"Count: {aggTraffic.Count}");
