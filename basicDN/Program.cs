@@ -289,3 +289,4 @@ Console.WriteLine($"Average: {aggTraffic.Average()} KB");
 Console.WriteLine($"Maximum: {aggTraffic.Max()} KB");
 Console.WriteLine($"Minimum: {aggTraffic.Min()} KB");
 Console.WriteLine($"Count: {aggTraffic.Count}");
+
