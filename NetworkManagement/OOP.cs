@@ -105,3 +105,20 @@ foreach (var packet in highTraffic)
         $"{packet.SourceIP} | {packet.Protocol} | {packet.SizeKB} KB"
     );
 }
+
+
+
+Console.WriteLine("============== Polymorphism ===============")
+var packets = new List<NetworkPacket>
+{
+    new TcpPacket(
+        "192.168.1.10", 120, 50000, 443, "SYN"
+    ),
+    new UdpPacket(
+        "192.168.1.15", 12, 53000, 53
+    ),
+    new IcmpPacket(
+        "192.168.1.40", 20, "Echo Request", 0
+    )
+};
+
