@@ -31,3 +31,7 @@ NetworkManagement/
 # Dotnew Create New Class (.cs format)
 4. dotnet new class -n TrafficControl.cs
 
+
+# Add Dependencies Injection (DI Extension)
+5. dotnet add package Microsoft.Extensions.DependencyInjection
+
