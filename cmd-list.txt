@@ -35,3 +35,11 @@ NetworkManagement/
 # Add Dependencies Injection (DI Extension)
 5. dotnet add package Microsoft.Extensions.DependencyInjection
 
+# Add Read Configuration by IConfiguration (Interface)
+6. dotnet add package Microsoft.Extensions.Configuration.Json
+7. dotnet add package Microsoft.Extension.Configuration.Binder
+
+
+# Add Logging
+8. dotnet add package Microsoft.Extensions.Logging.Console
+
