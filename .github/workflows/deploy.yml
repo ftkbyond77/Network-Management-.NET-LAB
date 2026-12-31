@@ -1,0 +1,60 @@
+# Jenkins builds, tests and uploads the images, then starts this workflow.
+# It can also be started by hand, for example to go back to an older version.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Tag of the images (12 characters of the commit)
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: production
+
+jobs:
+  deploy:
+    # A free runner on your own computer. The platform needs SQL Server and a
+    # long-running API, which GitHub Pages cannot host.
+    runs-on: self-hosted
+    environment: production
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Always through variables, never pasted into a script.
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      OWNER: ${{ github.repository_owner }}
+      SQL_PASSWORD: ${{ secrets.SQL_PASSWORD }}
+      API_DB_PASSWORD: ${{ secrets.API_DB_PASSWORD }}
+      ADMIN_USER: ${{ vars.ADMIN_USER || 'admin' }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      COLLECTOR_API_KEY: ${{ secrets.COLLECTOR_API_KEY }}
+      DATA_ENCRYPTION_KEY: ${{ secrets.DATA_ENCRYPTION_KEY }}
+      GRAFANA_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
+      WEB_PORT: ${{ vars.WEB_PORT || '8090' }}
+      HTTPS_PORT: ${{ vars.HTTPS_PORT || '8453' }}
+      WEB_BIND: ${{ vars.WEB_BIND || '127.0.0.1' }}
+      WEB_HOSTNAME: ${{ vars.WEB_HOSTNAME || 'localhost' }}
+      COMPOSE_PROJECT_NAME: network-management-production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag
+        run: '[[ "$IMAGE_TAG" =~ ^[0-9a-f]{12}$ ]] || { echo "Not a valid tag"; exit 1; }'
+      - name: Sign in to the registry
+        run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+      - name: Deploy, or go back if it is not healthy
+        run: |
+          IMAGE_PREFIX="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/network-management"
+          export IMAGE_PREFIX
+          bash deploy/scripts/deploy.sh "$IMAGE_TAG"
+      - if: always()
+        run: docker logout ghcr.io

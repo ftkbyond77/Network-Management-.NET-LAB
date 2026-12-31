@@ -1,0 +1,7 @@
+# Used automatically by "docker compose up" during development.
+# Deployments name docker-compose.yml only, so they never open this port.
+services:
+  database:
+    # For SQL Server Management Studio: localhost,14333
+    ports: ["127.0.0.1:${SQL_PORT:-14333}:1433"]
+    networks: [backend, frontend]

@@ -1,0 +1,83 @@
+<a class="skip" href="#main" (click)="$event.preventDefault(); main.focus()">Skip to content</a>
+<mat-sidenav-container>
+  <mat-sidenav #nav [mode]="isNarrow() ? 'over' : 'side'" [opened]="!isNarrow()">
+    <a class="brand" routerLink="/overview"><img src="favicon.svg" alt="" width="24" height="24"><span>Network Management</span></a>
+    <nav aria-label="Pages">
+      @for (group of groups; track group.name) {
+        <h2>{{ group.name }}</h2>
+        @for (link of group.links; track link.path) {
+          <a [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="isNarrow() && nav.close()">
+            {{ link.label }}
+          </a>
+        }
+      }
+    </nav>
+  </mat-sidenav>
+
+  <mat-sidenav-content>
+    <header class="top">
+      @if (isNarrow()) {
+        <button mat-icon-button type="button" aria-label="Open menu" (click)="nav.open()"><mat-icon>menu</mat-icon></button>
+      }
+      <form class="search" role="search" (ngSubmit)="find()">
+        <mat-icon>search</mat-icon>
+        <input name="search" [(ngModel)]="search" placeholder="Find an IP address or port" aria-label="Find an IP address or port">
+      </form>
+      <span class="grow"></span>
+
+      <a class="chip rate" routerLink="/live" title="Traffic right now">
+        @if (live.isLive()) {
+          <span class="live"><i></i></span>
+          <span class="num"><mat-icon>south</mat-icon>{{ live.bitsIn() | as: 'bits' }}</span>
+          <span class="num"><mat-icon>north</mat-icon>{{ live.bitsOut() | as: 'bits' }}</span>
+        } @else {
+          <mat-icon>sensors_off</mat-icon><span>Not capturing</span>
+        }
+      </a>
+      @if (auth.isOperator() && capture.query.data()) {
+        @let running = capture.current()?.isOnline && capture.current()?.shouldRun;
+        <button mat-stroked-button type="button" class="capture" [disabled]="capture.busy()" (click)="toggleCapture()"
+                [attr.aria-label]="running ? 'Stop capture' : 'Start capture'">
+          <mat-icon>{{ running ? 'stop' : 'play_arrow' }}</mat-icon><span class="label">{{ capture.busy() ? 'Please wait' : running ? 'Stop' : 'Start capture' }}</span></button>
+        <button mat-icon-button type="button" aria-label="Capture console" title="Capture console" [attr.aria-expanded]="consoleOpen()"
+                (click)="consoleOpen.set(!consoleOpen())"><mat-icon>terminal</mat-icon></button>
+      }
+      <a class="chip" routerLink="/system" title="System status">
+        @if (health.error()) { <app-status value="Unhealthy" /> } @else if (health.data(); as h) { <app-status [value]="h.status" /> }
+      </a>
+
+      <button mat-icon-button type="button" (click)="theme.toggle()" [attr.aria-label]="theme.isDark() ? 'Use light colours' : 'Use dark colours'">
+        <mat-icon>{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon></button>
+
+      <button mat-icon-button type="button" [matMenuTriggerFor]="alertMenu"
+              [attr.aria-label]="'Notifications, ' + (alerts.data()?.totalCount ?? 0) + ' open'">
+        <span class="bell"><mat-icon>notifications</mat-icon>
+          @if (alerts.data()?.totalCount) { <span class="count">{{ alerts.data()!.totalCount > 99 ? '99+' : alerts.data()!.totalCount }}</span> }
+        </span>
+      </button>
+      <mat-menu #alertMenu="matMenu">
+        @for (a of alerts.data()?.items; track a.id) {
+          <button mat-menu-item type="button" routerLink="/anomalies">{{ a.type | as: 'words' }} at {{ a.timeUtc | as: 'time' }}</button>
+        } @empty {
+          <button mat-menu-item type="button" disabled>No open anomalies</button>
+        }
+      </mat-menu>
+
+      <button mat-button type="button" [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Account ' + auth.session()?.userName">
+        <mat-icon>account_circle</mat-icon><span class="user-name">{{ auth.session()?.userName }}</span></button>
+      <mat-menu #userMenu="matMenu">
+        <button mat-menu-item type="button" disabled>Role: {{ auth.session()?.role }}</button>
+        <button mat-menu-item type="button" routerLink="/settings"><mat-icon>settings</mat-icon>Settings</button>
+        <button mat-menu-item type="button" (click)="logout()"><mat-icon>logout</mat-icon>Sign out</button>
+      </mat-menu>
+    </header>
+
+    <main id="main" tabindex="-1" #main>
+      @if (!realtime.connected()) {
+        <div class="notice"><mat-icon>sync_problem</mat-icon>Live updates are not connected. Numbers refresh every few seconds instead.</div>
+      }
+      <router-outlet />
+    </main>
+    @if (consoleOpen()) { <app-console class="console" (closed)="consoleOpen.set(false)" /> }
+  </mat-sidenav-content>
+</mat-sidenav-container>

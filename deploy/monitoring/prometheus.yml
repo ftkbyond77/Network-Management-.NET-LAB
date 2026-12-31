@@ -1,0 +1,11 @@
+global:
+  evaluation_interval: 30s
+
+# The API sends its metrics (OpenTelemetry), so there is nothing to scrape.
+storage:
+  tsdb:
+    out_of_order_time_window: 5m
+otlp:
+  promote_resource_attributes: [service.name]
+
+rule_files: [alerts.yml]

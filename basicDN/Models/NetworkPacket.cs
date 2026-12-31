@@ -16,13 +16,13 @@ public class NetworkPacket
     {
         if (string.IsNullOrWhiteSpace(sourceIP))
             throw new ArgumentException("Source IP is required.");
-        
+
         if (string.IsNullOrWhiteSpace(protocol))
             throw new ArgumentException("Protocol is required.");
-        
+
         if (destinationPort < 0 || destinationPort > 65535)
             throw new ArgumentOutOfRangeException(nameof(destinationPort));
-        
+
         if (sizeKB < 0)
             throw new ArgumentOutOfRangeException(nameof(sizeKB));
 

@@ -1,0 +1,19 @@
+# Shown on Prometheus' Alerts page. To send them, add an Alertmanager.
+groups:
+  - name: platform
+    rules:
+      - alert: NoTrafficData
+        expr: sum(rate(netmgmt_ingest_batches_total[5m])) == 0 or absent(netmgmt_ingest_batches_total)
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: No collector has delivered data for 5 minutes. }
+      - alert: ServerErrors
+        expr: sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: The API answers with server errors. }
+      - alert: CollectorDropsPackets
+        expr: sum by (collector) (rate(netmgmt_ingest_packets_dropped_total[5m])) > 10
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.collector }} cannot keep up with the traffic." }

@@ -1,69 +1,114 @@
-﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using NetworkManagement.Interfaces;
-using NetworkManagement.Models;
-using NetworkManagement.Services;
+using NetworkManagement.Application.Configuration;
+using NetworkManagement.Application.Interfaces;
+using NetworkManagement.Application.Services;
+using NetworkManagement.Commands;
+using NetworkManagement.Demo;
+using NetworkManagement.Domain.Entities;
+using NetworkManagement.Infrastructure.Monitoring;
+using NetworkManagement.Infrastructure.Persistence.Repositories;
 
-// 1. Load Configuration
-var configuration = new ConfigurationBuilder()
-    .SetBasePath(AppContext.BaseDirectory)
-    .AddJsonFile("appsettings.json", optional: false)
-    .Build();
+const string Usage = """
+    Usage: NetworkManagement [command]
 
-// 2. Configure DI
-var services = new ServiceCollection();
+      monitor   Check every configured device once (default)
+      watch     Check repeatedly until Ctrl+C
+      demo      Run the v3 lesson with sample data
+    """;
 
-services.AddLogging(builder =>
+var command = args.Length > 0 && !args[0].StartsWith('-') ? args[0] : "monitor";
+
+if (command is not ("monitor" or "watch" or "demo"))
 {
-    builder.AddConsole();
-    builder.SetMinimumLevel(LogLevel.Information);
+    Console.Error.WriteLine($"Unknown command: {command}\n\n{Usage}");
+    return 2;
+}
+
+// 1. The host loads appsettings.json, environment variables and arguments, and
+//    sets up logging and DI. The content root is the output folder, so the app
+//    finds its settings whatever folder it is started from.
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
 });
 
-services.Configure<NetworkMonitoringOptions>(
-    configuration.GetSection("NetworkMonitoring")
-);
+// 2. Configuration, checked before any work starts
+builder.Services.AddSingleton<
+    IValidateOptions<NetworkMonitoringOptions>,
+    NetworkMonitoringOptionsValidator>();
 
-// 3. Register Services
-services.AddTransient<IPacketAnalyzer, PacketAnalyzer>();
-services.AddTransient<INetworkDeviceService, NetworkDeviceService>();
-services.AddTransient<NetworkMonitoringService>();
+builder.Services
+    .AddOptions<NetworkMonitoringOptions>()
+    .BindConfiguration(NetworkMonitoringOptions.SectionName)
+    .ValidateOnStart();
 
-// 4. Build Container
-using var provider = services.BuildServiceProvider();
+// 3. Services
+builder.Services.AddTransient<IPacketAnalyzer, PacketAnalyzer>();
+builder.Services.AddTransient<INetworkDeviceService, PingDeviceService>();
+builder.Services.AddTransient<NetworkMonitoringService>();
+builder.Services.AddTransient<MonitorCommand>();
+builder.Services.AddTransient<DemoCommand>();
 
-// 5. Resolve Services
-var logger = provider.GetRequiredService<ILogger<Program>>();
+builder.Services.AddSingleton<IDeviceRepository>(provider =>
+    new InMemoryDeviceRepository(
+        provider.GetRequiredService<IOptions<NetworkMonitoringOptions>>()
+            .Value.Devices
+            .Select(device => new NetworkDevice
+            {
+                IpAddress = device.IpAddress,
+                Name = device.Name,
+                DeviceType = device.DeviceType
+            })));
 
-var options = provider
-    .GetRequiredService<IOptions<NetworkMonitoringOptions>>()
-    .Value;
+using var host = builder.Build();
 
-var monitoringService =
-    provider.GetRequiredService<NetworkMonitoringService>();
+var logger = host.Services.GetRequiredService<ILogger<Program>>();
 
-// 6. Start Monitoring
-logger.LogInformation("Network Monitoring System Started");
-
-logger.LogInformation(
-    "Monitoring {DeviceCount} devices",
-    options.Devices.Count
-);
+// 4. Ctrl+C cancels this token, which every async call below receives
+var stopping = host.Services
+    .GetRequiredService<IHostApplicationLifetime>()
+    .ApplicationStopping;
 
 try
 {
-    await monitoringService.MonitorDevicesAsync(
-        options.Devices,
-        CancellationToken.None
-    );
+    await host.StartAsync();
 
-    logger.LogInformation("Monitoring completed successfully");
+    var run = command switch
+    {
+        "watch" => host.Services.GetRequiredService<MonitorCommand>().WatchAsync(stopping),
+        "demo" => host.Services.GetRequiredService<DemoCommand>().RunAsync(stopping),
+        _ => host.Services.GetRequiredService<MonitorCommand>().RunOnceAsync(stopping)
+    };
+
+    await run;
+
+    await host.StopAsync();
+    return 0;
+}
+catch (OptionsValidationException ex)
+{
+    Console.Error.WriteLine("Invalid configuration:");
+
+    foreach (var failure in ex.Failures)
+        Console.Error.WriteLine($"  - {failure}");
+
+    return 1;
+}
+catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+{
+    logger.LogInformation("Stopped by user");
+    await host.StopAsync();
+
+    // Ctrl+C is the normal way to end watch, but it interrupts a single check.
+    return command == "watch" ? 0 : 130;
 }
 catch (Exception ex)
 {
-    logger.LogError(ex, "Network Monitoring failed");
+    logger.LogError(ex, "Network monitoring failed");
+    return 1;
 }
-
-logger.LogInformation("Network Monitoring System Stopped");

@@ -58,3 +58,7 @@ nunit-*.xml
 
 
 ROADMAP.md
+BenchmarkDotNet.Artifacts/
+
+# Copy of the certificate of the local platform
+.certs/

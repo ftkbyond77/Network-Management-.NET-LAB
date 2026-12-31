@@ -2,15 +2,15 @@
 
 
 // Data Types
-    // string protocol = "TCP";
-    // string sourceIP = "192.168.1.10";
+// string protocol = "TCP";
+// string sourceIP = "192.168.1.10";
 
-    // int port = 443;
-    // int packetCount = 100;
+// int port = 443;
+// int packetCount = 100;
 
-    // double bandwidth = 120.50;
+// double bandwidth = 120.50;
 
-    // bool isConnected = true;
+// bool isConnected = true;
 
 
 
@@ -36,7 +36,7 @@ if (trafficMB > 1000)
 {
     Console.WriteLine("High Traffic");
 }
-else if (trafficMB > 500 )
+else if (trafficMB > 500)
 {
     Console.WriteLine("Medium Traffic");
 }
@@ -55,7 +55,7 @@ for (int i = 1; i <= 5; i++)
 }
 
 // Foreach Loop
-string[] protocols_sam = 
+string[] protocols_sam =
 {
     "TCP",
     "UDP",

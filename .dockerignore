@@ -1,0 +1,12 @@
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.angular
+**/test-results
+**/TestResults
+.git
+.env
+.claude
+docs
+.certs

@@ -1,0 +1,191 @@
+// Jenkins builds and tests. GitHub Actions deploys (.github/workflows/deploy.yml).
+// The agent needs .NET SDK 10, Node 24, Docker with Compose, and curl;
+// deploy/jenkins/Dockerfile has them all. Guide: docs/deployment/ci-cd.md
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        timeout(time: 60, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    parameters {
+        booleanParam(name: 'PUBLISH', defaultValue: false, description: 'Upload the images to GitHub Container Registry')
+        booleanParam(name: 'DEPLOY', defaultValue: false, description: 'After uploading, ask GitHub to deploy them')
+    }
+
+    environment {
+        DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+        DOTNET_NOLOGO = '1'
+        UI = 'frontend/network-management-ui'
+        GITHUB_REPOSITORY = "${env.GITHUB_REPOSITORY ?: 'ftkbyond77/Network-Management-.NET-LAB'}"
+        REPOSITORY_URL = "${env.REPOSITORY_URL ?: 'https://github.com/' + GITHUB_REPOSITORY + '.git'}"
+        GIT_BRANCH_TO_BUILD = "${env.GIT_BRANCH_TO_BUILD ?: 'main'}"
+        // Where containers of this build can be reached. Differs when Docker runs in its own container.
+        DOCKER_ADDRESS = "${env.DOCKER_ADDRESS ?: 'localhost'}"
+        COMPOSE_PROJECT_NAME = "netmgmt-ci-${env.BUILD_NUMBER}"
+        // Settings of the test platform. The secrets are random and die with its containers.
+        WEB_BIND = '0.0.0.0'
+        WEB_PORT = '18088'
+        HTTPS_PORT = '18443'
+        SQL_PASSWORD = "Ci_${UUID.randomUUID().toString()}"
+        API_DB_PASSWORD = "Ci_${UUID.randomUUID().toString()}"
+        ADMIN_USER = 'admin'
+        ADMIN_PASSWORD = "${UUID.randomUUID().toString()}"
+        COLLECTOR_API_KEY = "${UUID.randomUUID().toString()}"
+        DATA_ENCRYPTION_KEY = "${UUID.randomUUID().toString()}"
+        // Not started here, but Compose wants every variable to have a value.
+        GRAFANA_PASSWORD = "${UUID.randomUUID().toString()}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                // Plain git, because the Jenkins plugin cannot read SHA-256 repositories.
+                deleteDir()
+                sh 'git clone --quiet --depth 1 --branch "$GIT_BRANCH_TO_BUILD" "$REPOSITORY_URL" .'
+                script {
+                    // One tag for all images, and it leads back to the exact code.
+                    env.IMAGE_TAG = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.IMAGE_TAG}"
+                }
+            }
+        }
+
+        stage('Restore') {
+            parallel {
+                stage('.NET packages') { steps { sh 'dotnet restore NetworkManagement.sln' } }
+                stage('npm packages') { steps { dir(env.UI) { sh 'npm ci --no-audit --no-fund' } } }
+            }
+        }
+
+        stage('Build') {
+            steps { sh 'dotnet build NetworkManagement.sln -c Release --no-restore -warnaserror' }
+        }
+
+        stage('Format check') {
+            // basicDN is the first lesson and stays as it was written.
+            steps { sh 'dotnet format NetworkManagement.sln --no-restore --verify-no-changes --exclude basicDN' }
+        }
+
+        stage('Static analysis') {
+            steps {
+                // The compiler and its analyzers ran in Build with warnings as errors.
+                sh '''
+                    dotnet list NetworkManagement.sln package --vulnerable --include-transitive | tee vulnerable.txt
+                    ! grep -q "has the following vulnerable packages" vulnerable.txt
+                '''
+                dir(env.UI) { sh 'npm audit --omit=dev --audit-level=high' }
+            }
+        }
+
+        stage('Unit tests') {
+            steps { sh 'dotnet test tests/NetworkManagement.UnitTests -c Release --no-build --filter "Category!=Npcap" --logger "junit;LogFilePath=$WORKSPACE/reports/unit.xml"' }
+        }
+
+        stage('Integration tests') {
+            environment {
+                // Lives only as long as the container below.
+                CI_SQL_PASSWORD = "Ci_${UUID.randomUUID().toString()}"
+                SQL_CONTAINER = "netmgmt-ci-sql-${env.BUILD_NUMBER}"
+            }
+            steps {
+                sh '''
+                    set +x   # do not print the password
+                    docker run -d --name "$SQL_CONTAINER" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$CI_SQL_PASSWORD" \
+                        -e MSSQL_MEMORY_LIMIT_MB=2048 -p 14330:1433 mcr.microsoft.com/mssql/server:2022-latest
+                    for i in $(seq 1 60); do
+                        docker exec -e SQLCMDPASSWORD="$CI_SQL_PASSWORD" "$SQL_CONTAINER" \
+                            /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q "SELECT 1" >/dev/null 2>&1 && break
+                        sleep 2
+                    done
+                    export TEST_SQL_CONNECTION="Server=$DOCKER_ADDRESS,14330;User Id=sa;Password=$CI_SQL_PASSWORD;TrustServerCertificate=true"
+                    dotnet test tests/NetworkManagement.IntegrationTests -c Release --no-build \
+                        --logger "junit;LogFilePath=$WORKSPACE/reports/integration.xml"
+                '''
+            }
+            post { always { sh 'docker rm -f "$SQL_CONTAINER" || true' } }
+        }
+
+        stage('Architecture tests') {
+            steps { sh 'dotnet test tests/NetworkManagement.ArchitectureTests -c Release --no-build --logger "junit;LogFilePath=$WORKSPACE/reports/architecture.xml"' }
+        }
+
+        stage('Angular build') {
+            steps { dir(env.UI) { sh 'npx ng build' } }
+        }
+
+        stage('Frontend tests') {
+            steps { dir(env.UI) { sh 'npx ng test --watch=false --reporters=default --reporters=junit --output-file="$WORKSPACE/reports/angular.xml"' } }
+        }
+
+        stage('Docker images') {
+            steps { sh 'docker compose -f docker-compose.yml --profile linux-collector build' }
+        }
+
+        stage('Container validation') {
+            environment {
+                BROWSER_CHANNEL = 'chromium'
+                // Sends a little traffic to the empty test platform, so the pages have something to show.
+                E2E_SEND_TRAFFIC = '1'
+            }
+            steps {
+                sh 'docker compose -f docker-compose.yml up -d --no-build --wait --wait-timeout 300'
+                dir(env.UI) {
+                    sh '''
+                        npx playwright install chromium
+                        BASE_URL="https://$DOCKER_ADDRESS:$HTTPS_PORT" npx playwright test
+                    '''
+                }
+            }
+            post {
+                failure { sh 'docker compose -f docker-compose.yml logs --tail 100 || true' }
+                // Only the volumes of this build: the project name contains the build number.
+                always { sh 'docker compose -f docker-compose.yml down --volumes || true' }
+            }
+        }
+
+        stage('Publish artifacts') {
+            steps {
+                archiveArtifacts artifacts: 'reports/*.xml,docker-compose.yml', fingerprint: true
+                script {
+                    if (!params.PUBLISH) {
+                        echo 'Images stay on this computer. Start the build with PUBLISH to upload them.'
+                        return
+                    }
+                    withCredentials([usernamePassword(credentialsId: 'github', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+                        sh '''
+                            echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
+                            owner=$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')
+                            for name in api collector web; do
+                                docker tag "network-management-$name:$IMAGE_TAG" "ghcr.io/$owner/network-management-$name:$IMAGE_TAG"
+                                docker push "ghcr.io/$owner/network-management-$name:$IMAGE_TAG"
+                            done
+                        '''
+                    }
+                }
+            }
+            post { always { sh 'docker logout ghcr.io || true' } }
+        }
+
+        stage('Deploy') {
+            when { expression { params.PUBLISH && params.DEPLOY } }
+            steps {
+                // GitHub does the rest, including the way back if the new version is not healthy.
+                withCredentials([usernamePassword(credentialsId: 'github', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+                    sh '''
+                        curl -fsS -X POST "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/dispatches" \
+                            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                            -d "{\\"ref\\":\\"main\\",\\"inputs\\":{\\"image_tag\\":\\"$IMAGE_TAG\\"}}"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always { junit testResults: 'reports/*.xml,frontend/network-management-ui/test-results/*.xml', allowEmptyResults: true }
+    }
+}

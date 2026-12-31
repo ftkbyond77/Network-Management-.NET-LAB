@@ -1,0 +1,74 @@
+# nginx replaces ${HTTPS_PORT} when it starts.
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+# "Use only HTTPS from now on" counts for every port of a host name. On localhost
+# it would also break other programs of this computer, so it is left out there.
+map $host $hsts { default "max-age=31536000"; localhost ""; 127.0.0.1 ""; }
+
+# Docker's DNS. Looking the name up again lets the API restart with a new address.
+resolver 127.0.0.11 valid=10s;
+
+server {
+    listen 8080;
+    server_tokens off;
+    location = /health { access_log off; default_type text/plain; return 200 "ok\n"; }
+    location / { return 307 https://$host:${HTTPS_PORT}$request_uri; }
+}
+
+# The website and the API share one address, so the login cookie can be strict
+# and no CORS is needed.
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    ssl_certificate /certs/tls.crt;
+    ssl_certificate_key /certs/tls.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # For TLS 1.2: only ciphers with a new key per session and built-in integrity.
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_session_cache shared:tls:5m;
+    ssl_session_tickets off;
+
+    # The API and the files get the same headers.
+    add_header Strict-Transport-Security $hsts always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+    add_header Cross-Origin-Opener-Policy same-origin always;
+    add_header Cross-Origin-Resource-Policy same-origin always;
+    # Angular Material writes styles into the page; scripts come only from this server.
+    add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    client_max_body_size 5m;
+
+    location ~ ^/(api|hubs)/ {
+        set $api http://api:8080;
+        proxy_pass $api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        # Replaces whatever the client sent, so the address in the audit log can be trusted.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 100s;
+        # Network data must not stay in the cache of a shared computer.
+        expires -1;
+    }
+
+    # File names contain a hash of their content, so browsers may keep them.
+    location ~* \.(js|css|woff2?)$ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    location / {
+        expires -1;
+        try_files $uri /index.html;
+    }
+}

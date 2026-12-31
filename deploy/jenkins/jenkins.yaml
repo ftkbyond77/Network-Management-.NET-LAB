@@ -1,0 +1,33 @@
+# Jenkins reads its settings from here, so nothing has to be clicked together.
+jenkins:
+  systemMessage: Builds and tests the Network Management Platform.
+  numExecutors: 1
+  securityRealm:
+    local:
+      allowsSignup: false
+      users: [{ id: admin, password: "${JENKINS_ADMIN_PASSWORD}" }]
+  authorizationStrategy:
+    loggedInUsersCanDoAnything: { allowAnonymousRead: false }
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              id: github
+              description: GitHub user and token (packages and actions)
+              username: "${GITHUB_USER:-none}"
+              password: "${GITHUB_TOKEN:-none}"
+jobs:
+  - script: |
+      pipelineJob('network-management') {
+        // Same as in the Jenkinsfile, so they are there before the first build too.
+        parameters {
+          booleanParam('PUBLISH', false, 'Upload the images to GitHub Container Registry')
+          booleanParam('DEPLOY', false, 'After uploading, ask GitHub to deploy them')
+        }
+        definition {
+          // Read when Jenkins starts. "Pipeline from SCM" cannot be used: the Jenkins
+          // Git plugin does not understand repositories with SHA-256, like this one.
+          cps { script(new File('/repository/deploy/jenkins/Jenkinsfile').text); sandbox() }
+        }
+      }

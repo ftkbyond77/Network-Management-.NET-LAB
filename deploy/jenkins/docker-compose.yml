@@ -1,0 +1,39 @@
+# Jenkins on this computer, for free:
+#   docker compose --env-file .env -f deploy/jenkins/docker-compose.yml up -d --build
+# Then open http://localhost:8089 and sign in as admin with JENKINS_ADMIN_PASSWORD.
+name: netmgmt-jenkins
+
+services:
+  jenkins:
+    build: .
+    restart: unless-stopped
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?Add JENKINS_ADMIN_PASSWORD to .env}
+      GITHUB_USER: ${GITHUB_USER:-none}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-none}
+      REPOSITORY_URL: file:///repository
+      GIT_BRANCH_TO_BUILD: ${GIT_BRANCH_TO_BUILD:-main}
+      DOCKER_HOST: tcp://docker:2376
+      DOCKER_CERT_PATH: /certs/client
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_ADDRESS: docker
+    ports: ["127.0.0.1:8089:8080"]
+    volumes:
+      - home:/var/jenkins_home
+      - certificates:/certs/client:ro
+      - ../..:/repository:ro
+    depends_on: [docker]
+
+  # A Docker of its own, so builds never touch the containers of this computer.
+  # It needs "privileged"; use this only on a computer you trust with your code.
+  docker:
+    image: docker:27-dind
+    privileged: true
+    restart: unless-stopped
+    environment: { DOCKER_TLS_CERTDIR: /certs }
+    volumes:
+      - docker:/var/lib/docker
+      - certificates:/certs/client
+      - home:/var/jenkins_home
+
+volumes: { home: , docker: , certificates: }
